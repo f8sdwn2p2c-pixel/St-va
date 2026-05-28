@@ -1,0 +1,899 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Weiterbildungsstunden Dashboard</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    .progress-fill { transition: width 0.4s ease; }
+    .modal-backdrop { backdrop-filter: blur(2px); }
+    .card-hover { transition: box-shadow 0.2s, transform 0.2s; }
+    .card-hover:hover { box-shadow: 0 8px 24px rgba(0,0,0,0.12); transform: translateY(-1px); }
+    .focus-badge {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 1.6rem; height: 1.6rem; border-radius: 50%;
+      font-size: 0.7rem; font-weight: 700;
+    }
+    .tooltip { position: relative; }
+    .tooltip:hover::after {
+      content: attr(data-tip);
+      position: absolute; bottom: 125%; left: 50%; transform: translateX(-50%);
+      background: #1e293b; color: #fff; padding: 4px 8px; border-radius: 4px;
+      font-size: 0.75rem; white-space: nowrap; z-index: 50;
+    }
+  </style>
+</head>
+<body class="bg-slate-100 min-h-screen text-slate-800">
+
+<!-- ===== HEADER ===== -->
+<header class="bg-white shadow-sm sticky top-0 z-20">
+  <div class="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between flex-wrap gap-2">
+    <div>
+      <h1 class="text-xl font-bold text-slate-700">Weiterbildungsstunden</h1>
+      <p id="periodLabel" class="text-xs text-slate-400 mt-0.5"></p>
+    </div>
+    <div class="flex gap-2 items-center flex-wrap">
+      <button onclick="openSettings()" class="text-slate-500 hover:text-slate-700 text-sm px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 transition">
+        ⚙ Einstellungen
+      </button>
+      <button onclick="openAddUser()" class="bg-blue-600 hover:bg-blue-700 text-white text-sm px-4 py-1.5 rounded-lg font-medium transition">
+        + Nutzer hinzufügen
+      </button>
+    </div>
+  </div>
+</header>
+
+<!-- ===== SUMMARY BAR ===== -->
+<div class="bg-white border-b border-slate-200">
+  <div class="max-w-7xl mx-auto px-4 py-3 flex gap-6 flex-wrap text-sm">
+    <div class="flex items-center gap-2">
+      <span class="w-3 h-3 rounded-full bg-green-500 inline-block"></span>
+      <span id="summaryFulfilled" class="text-slate-600">0 erfüllt</span>
+    </div>
+    <div class="flex items-center gap-2">
+      <span class="w-3 h-3 rounded-full bg-yellow-400 inline-block"></span>
+      <span id="summaryProgress" class="text-slate-600">0 in Bearbeitung</span>
+    </div>
+    <div class="flex items-center gap-2">
+      <span class="w-3 h-3 rounded-full bg-red-400 inline-block"></span>
+      <span id="summaryOpen" class="text-slate-600">0 ausstehend</span>
+    </div>
+    <div class="ml-auto text-slate-400 text-xs self-center">
+      Aktueller Zeitraum: <span id="summaryPeriod"></span>
+    </div>
+  </div>
+</div>
+
+<!-- ===== MAIN ===== -->
+<main class="max-w-7xl mx-auto px-4 py-6">
+  <div id="userGrid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+    <!-- User cards rendered here -->
+  </div>
+  <div id="emptyState" class="hidden text-center py-20 text-slate-400">
+    <div class="text-5xl mb-4">📋</div>
+    <p class="text-lg font-medium">Noch keine Nutzer vorhanden</p>
+    <p class="text-sm mt-1">Klicke auf „Nutzer hinzufügen" um zu beginnen.</p>
+  </div>
+</main>
+
+<!-- ===================================================
+     MODAL: NUTZER HINZUFÜGEN / BEARBEITEN
+===================================================== -->
+<div id="modalAddUser" class="hidden fixed inset-0 z-50 flex items-center justify-center modal-backdrop bg-black/40">
+  <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md mx-4 p-6">
+    <h2 class="text-lg font-bold mb-4" id="addUserTitle">Nutzer hinzufügen</h2>
+    <input type="hidden" id="addUserId" />
+    <div class="space-y-3">
+      <div>
+        <label class="block text-sm font-medium text-slate-600 mb-1">Name *</label>
+        <input id="addUserName" type="text" placeholder="Vor- und Nachname"
+          class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400" />
+      </div>
+      <div>
+        <label class="block text-sm font-medium text-slate-600 mb-1">
+          Beitrittsdatum *
+          <span class="tooltip font-normal text-slate-400 cursor-help ml-1" data-tip="Wird für die anteilige Berechnung der Stunden genutzt">(?)</span>
+        </label>
+        <input id="addUserJoin" type="date"
+          class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400" />
+      </div>
+      <div>
+        <label class="block text-sm font-medium text-slate-600 mb-1">Kommentar</label>
+        <textarea id="addUserComment" rows="2" placeholder="Notizen zur Person…"
+          class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400 resize-none"></textarea>
+      </div>
+    </div>
+    <div class="flex justify-end gap-2 mt-5">
+      <button onclick="closeModal('modalAddUser')" class="px-4 py-2 text-sm rounded-lg border border-slate-200 hover:bg-slate-50 transition">Abbrechen</button>
+      <button onclick="saveUser()" class="px-4 py-2 text-sm rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-medium transition">Speichern</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===================================================
+     MODAL: EINTRAG HINZUFÜGEN
+===================================================== -->
+<div id="modalAddEntry" class="hidden fixed inset-0 z-50 flex items-center justify-center modal-backdrop bg-black/40">
+  <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md mx-4 p-6">
+    <h2 class="text-lg font-bold mb-1">Weiterbildung eintragen</h2>
+    <p id="addEntryUserName" class="text-sm text-slate-400 mb-4"></p>
+    <input type="hidden" id="addEntryUserId" />
+    <input type="hidden" id="addEntryId" />
+    <div class="space-y-3">
+      <div>
+        <label class="block text-sm font-medium text-slate-600 mb-1">Datum *</label>
+        <input id="addEntryDate" type="date"
+          class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400" />
+      </div>
+      <div>
+        <label class="block text-sm font-medium text-slate-600 mb-1">Stunden *</label>
+        <input id="addEntryHours" type="number" min="0.5" max="100" step="0.5" placeholder="z.B. 2.5"
+          class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400" />
+      </div>
+      <div>
+        <label class="block text-sm font-medium text-slate-600 mb-2">Schwerpunkt *</label>
+        <div class="grid grid-cols-2 gap-2">
+          <label class="flex items-center gap-2 border border-slate-200 rounded-lg px-3 py-2 cursor-pointer hover:bg-blue-50 transition has-[:checked]:border-blue-400 has-[:checked]:bg-blue-50">
+            <input type="radio" name="focusArea" value="1" class="accent-blue-600" />
+            <span class="text-sm">Schwerpunkt 1</span>
+          </label>
+          <label class="flex items-center gap-2 border border-slate-200 rounded-lg px-3 py-2 cursor-pointer hover:bg-purple-50 transition has-[:checked]:border-purple-400 has-[:checked]:bg-purple-50">
+            <input type="radio" name="focusArea" value="2" class="accent-purple-600" />
+            <span class="text-sm">Schwerpunkt 2</span>
+          </label>
+          <label class="flex items-center gap-2 border border-slate-200 rounded-lg px-3 py-2 cursor-pointer hover:bg-amber-50 transition has-[:checked]:border-amber-400 has-[:checked]:bg-amber-50">
+            <input type="radio" name="focusArea" value="3" class="accent-amber-600" />
+            <span class="text-sm">Schwerpunkt 3</span>
+          </label>
+          <label class="flex items-center gap-2 border border-slate-200 rounded-lg px-3 py-2 cursor-pointer hover:bg-green-50 transition has-[:checked]:border-green-400 has-[:checked]:bg-green-50">
+            <input type="radio" name="focusArea" value="4" class="accent-green-600" />
+            <span class="text-sm">Schwerpunkt 4</span>
+          </label>
+        </div>
+      </div>
+      <div>
+        <label class="block text-sm font-medium text-slate-600 mb-1">Beschreibung / Freitext *</label>
+        <textarea id="addEntryDesc" rows="2" placeholder="Name der Veranstaltung, Thema…"
+          class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400 resize-none"></textarea>
+      </div>
+    </div>
+    <div class="flex justify-end gap-2 mt-5">
+      <button onclick="closeModal('modalAddEntry')" class="px-4 py-2 text-sm rounded-lg border border-slate-200 hover:bg-slate-50 transition">Abbrechen</button>
+      <button onclick="saveEntry()" class="px-4 py-2 text-sm rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-medium transition">Speichern</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===================================================
+     MODAL: NUTZER DETAIL
+===================================================== -->
+<div id="modalDetail" class="hidden fixed inset-0 z-50 flex items-center justify-center modal-backdrop bg-black/40">
+  <div class="bg-white rounded-2xl shadow-2xl w-full max-w-2xl mx-4 max-h-[90vh] flex flex-col">
+    <div class="p-6 border-b border-slate-100 flex items-start justify-between">
+      <div>
+        <h2 id="detailName" class="text-lg font-bold"></h2>
+        <p id="detailMeta" class="text-xs text-slate-400 mt-0.5"></p>
+      </div>
+      <div class="flex gap-2">
+        <button id="detailEditUserBtn" onclick="" class="text-xs px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 transition">Bearbeiten</button>
+        <button onclick="closeModal('modalDetail')" class="text-slate-400 hover:text-slate-600 text-xl leading-none px-2">✕</button>
+      </div>
+    </div>
+
+    <!-- Period selector inside detail -->
+    <div class="px-6 pt-4 flex gap-2 items-center flex-wrap">
+      <span class="text-xs font-medium text-slate-500">Zeitraum:</span>
+      <div id="detailPeriodTabs" class="flex gap-1 flex-wrap"></div>
+    </div>
+
+    <div class="overflow-y-auto flex-1 px-6 py-4 space-y-4">
+      <!-- Stats grid -->
+      <div id="detailStats" class="grid grid-cols-2 gap-3"></div>
+
+      <!-- Carry-over hint -->
+      <div id="detailCarryOver" class="hidden bg-amber-50 border border-amber-200 rounded-lg p-3 text-sm text-amber-800"></div>
+
+      <!-- Comment -->
+      <div>
+        <label class="block text-xs font-medium text-slate-500 mb-1 uppercase tracking-wide">Kommentar</label>
+        <textarea id="detailComment" rows="2" placeholder="Notizen zur Person…"
+          class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400 resize-none"
+          onchange="updateComment()"></textarea>
+      </div>
+
+      <!-- Entries table -->
+      <div>
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-medium text-slate-500 uppercase tracking-wide">Einträge</span>
+          <button id="detailAddEntryBtn" class="text-xs px-3 py-1 rounded-lg bg-blue-600 text-white hover:bg-blue-700 transition">+ Eintrag</button>
+        </div>
+        <div id="detailEntries" class="space-y-1.5"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ===================================================
+     MODAL: EINSTELLUNGEN
+===================================================== -->
+<div id="modalSettings" class="hidden fixed inset-0 z-50 flex items-center justify-center modal-backdrop bg-black/40">
+  <div class="bg-white rounded-2xl shadow-2xl w-full max-w-sm mx-4 p-6">
+    <h2 class="text-lg font-bold mb-4">Einstellungen</h2>
+    <div class="space-y-3">
+      <div>
+        <label class="block text-sm font-medium text-slate-600 mb-1">
+          Beginn erster Zeitraum
+          <span class="tooltip font-normal text-slate-400 cursor-help ml-1" data-tip="Startdatum des ersten 2-Jahres-Zeitraums">(?)</span>
+        </label>
+        <input id="settingsPeriodStart" type="date"
+          class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400" />
+      </div>
+      <div>
+        <label class="block text-sm font-medium text-slate-600 mb-1">Schwerpunkt-Bezeichnungen</label>
+        <div class="space-y-1.5">
+          <input id="settingsFa1" type="text" placeholder="Schwerpunkt 1"
+            class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400" />
+          <input id="settingsFa2" type="text" placeholder="Schwerpunkt 2"
+            class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400" />
+          <input id="settingsFa3" type="text" placeholder="Schwerpunkt 3"
+            class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400" />
+          <input id="settingsFa4" type="text" placeholder="Schwerpunkt 4"
+            class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400" />
+        </div>
+      </div>
+    </div>
+    <div class="flex justify-between gap-2 mt-5">
+      <button onclick="exportData()" class="px-3 py-2 text-sm rounded-lg border border-slate-200 hover:bg-slate-50 transition text-slate-600">Export JSON</button>
+      <div class="flex gap-2">
+        <button onclick="closeModal('modalSettings')" class="px-4 py-2 text-sm rounded-lg border border-slate-200 hover:bg-slate-50 transition">Abbrechen</button>
+        <button onclick="saveSettings()" class="px-4 py-2 text-sm rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-medium transition">Speichern</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== SCRIPT ===== -->
+<script>
+// ─────────────────────────────────────────────
+// STATE
+// ─────────────────────────────────────────────
+let state = {
+  settings: {
+    periodStart: '2024-01-01',
+    focusAreaNames: ['Schwerpunkt 1', 'Schwerpunkt 2', 'Schwerpunkt 3', 'Schwerpunkt 4']
+  },
+  users: []
+};
+
+let detailUserId = null;
+let detailPeriodIndex = null;
+
+// ─────────────────────────────────────────────
+// PERSISTENCE
+// ─────────────────────────────────────────────
+function save() {
+  localStorage.setItem('wbs_data', JSON.stringify(state));
+}
+
+function load() {
+  const raw = localStorage.getItem('wbs_data');
+  if (raw) {
+    try { state = JSON.parse(raw); } catch {}
+  }
+  // Fill defaults
+  if (!state.settings) state.settings = {};
+  if (!state.settings.periodStart) state.settings.periodStart = '2024-01-01';
+  if (!state.settings.focusAreaNames || state.settings.focusAreaNames.length < 4)
+    state.settings.focusAreaNames = ['Schwerpunkt 1', 'Schwerpunkt 2', 'Schwerpunkt 3', 'Schwerpunkt 4'];
+  if (!state.users) state.users = [];
+}
+
+// ─────────────────────────────────────────────
+// PERIOD HELPERS
+// ─────────────────────────────────────────────
+const MS_PER_DAY = 86400000;
+const PERIOD_YEARS = 2;
+
+function periodStartDate(index) {
+  const base = new Date(state.settings.periodStart + 'T00:00:00');
+  return new Date(base.getFullYear() + index * PERIOD_YEARS, base.getMonth(), base.getDate());
+}
+
+function periodEndDate(index) {
+  const s = periodStartDate(index + 1);
+  return new Date(s.getTime() - MS_PER_DAY);
+}
+
+function currentPeriodIndex() {
+  const today = new Date();
+  const base = new Date(state.settings.periodStart + 'T00:00:00');
+  let i = 0;
+  while (periodStartDate(i + 1) <= today) i++;
+  return i;
+}
+
+function formatDate(d) {
+  return d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
+}
+
+function parseDateStr(s) {
+  return new Date(s + 'T00:00:00');
+}
+
+// ─────────────────────────────────────────────
+// REQUIREMENTS CALCULATION
+// ─────────────────────────────────────────────
+
+/** Hours for each focus area in period for a user */
+function hoursPerFocusArea(user, periodIndex) {
+  const start = periodStartDate(periodIndex);
+  const end = periodEndDate(periodIndex);
+  const h = { 1: 0, 2: 0, 3: 0, 4: 0, total: 0 };
+  for (const e of user.entries) {
+    const d = parseDateStr(e.date);
+    if (d >= start && d <= end) {
+      h.total += e.hours;
+      if (e.focusArea >= 1 && e.focusArea <= 4) h[e.focusArea] += e.hours;
+    }
+  }
+  return h;
+}
+
+/**
+ * Required hours per focus area for a given period.
+ * If a focus area was < 5h in the previous period, require 10h instead.
+ */
+function requiredFocusHours(user, periodIndex) {
+  const req = { 1: 5, 2: 5, 3: 5, 4: 5 };
+  if (periodIndex > 0) {
+    const prev = hoursPerFocusArea(user, periodIndex - 1);
+    for (let fa = 1; fa <= 4; fa++) {
+      if (prev[fa] < 5) req[fa] = 10;
+    }
+  }
+  return req;
+}
+
+/**
+ * Required total hours for a user in a period (pro-rated for new users).
+ */
+function requiredTotalHours(user, periodIndex) {
+  const start = periodStartDate(periodIndex);
+  const end = periodEndDate(periodIndex);
+  const join = parseDateStr(user.joinDate);
+
+  if (join <= start) return 35; // full period
+
+  // User joined during this period
+  if (join > end) return 0; // not yet in this period
+
+  const totalDays = (end.getTime() - start.getTime()) / MS_PER_DAY + 1;
+  const remainingDays = (end.getTime() - join.getTime()) / MS_PER_DAY + 1;
+  const ratio = remainingDays / totalDays;
+  return Math.round(35 * ratio * 2) / 2; // round to 0.5
+}
+
+function carryOverFocusAreas(user, periodIndex) {
+  if (periodIndex === 0) return [];
+  const prev = hoursPerFocusArea(user, periodIndex - 1);
+  const carries = [];
+  for (let fa = 1; fa <= 4; fa++) {
+    if (prev[fa] < 5) {
+      carries.push({ fa, was: Math.round(prev[fa] * 10) / 10 });
+    }
+  }
+  return carries;
+}
+
+// ─────────────────────────────────────────────
+// UUID
+// ─────────────────────────────────────────────
+function uid() {
+  return Date.now().toString(36) + Math.random().toString(36).slice(2);
+}
+
+// ─────────────────────────────────────────────
+// FOCUS AREA COLORS
+// ─────────────────────────────────────────────
+const FA_COLORS = {
+  1: { bg: 'bg-blue-100', text: 'text-blue-700', bar: 'bg-blue-500', border: 'border-blue-300' },
+  2: { bg: 'bg-purple-100', text: 'text-purple-700', bar: 'bg-purple-500', border: 'border-purple-300' },
+  3: { bg: 'bg-amber-100', text: 'text-amber-700', bar: 'bg-amber-500', border: 'border-amber-300' },
+  4: { bg: 'bg-green-100', text: 'text-green-700', bar: 'bg-green-500', border: 'border-green-300' },
+};
+
+const FA_COLORS_CARRYOVER = {
+  1: 'bg-blue-700',
+  2: 'bg-purple-700',
+  3: 'bg-amber-700',
+  4: 'bg-green-700',
+};
+
+function faName(n) {
+  return state.settings.focusAreaNames[n - 1] || `Schwerpunkt ${n}`;
+}
+
+// ─────────────────────────────────────────────
+// RENDER MAIN GRID
+// ─────────────────────────────────────────────
+function render() {
+  const pi = currentPeriodIndex();
+  const pStart = formatDate(periodStartDate(pi));
+  const pEnd = formatDate(periodEndDate(pi));
+
+  document.getElementById('periodLabel').textContent =
+    `Aktueller Zeitraum: ${pStart} – ${pEnd}`;
+  document.getElementById('summaryPeriod').textContent = `${pStart} – ${pEnd}`;
+
+  const grid = document.getElementById('userGrid');
+  const empty = document.getElementById('emptyState');
+
+  if (state.users.length === 0) {
+    grid.innerHTML = '';
+    empty.classList.remove('hidden');
+    document.getElementById('summaryFulfilled').textContent = '0 erfüllt';
+    document.getElementById('summaryProgress').textContent = '0 in Bearbeitung';
+    document.getElementById('summaryOpen').textContent = '0 ausstehend';
+    return;
+  }
+
+  empty.classList.add('hidden');
+
+  let fulfilled = 0, inProgress = 0, open = 0;
+
+  grid.innerHTML = state.users.map(user => {
+    const actual = hoursPerFocusArea(user, pi);
+    const req = requiredFocusHours(user, pi);
+    const reqTotal = requiredTotalHours(user, pi);
+    const pct = reqTotal > 0 ? Math.min(100, (actual.total / reqTotal) * 100) : 100;
+
+    let statusColor, statusLabel;
+    if (pct >= 100) { statusColor = 'bg-green-500'; statusLabel = 'Erfüllt'; fulfilled++; }
+    else if (pct > 0) { statusColor = 'bg-yellow-400'; statusLabel = `${Math.round(pct)}%`; inProgress++; }
+    else { statusColor = 'bg-red-400'; statusLabel = 'Ausstehend'; open++; }
+
+    const join = parseDateStr(user.joinDate);
+    const isNew = join > periodStartDate(pi);
+    const carries = carryOverFocusAreas(user, pi);
+
+    const faBars = [1, 2, 3, 4].map(fa => {
+      const got = actual[fa];
+      const need = req[fa];
+      const pctFa = need > 0 ? Math.min(100, (got / need) * 100) : 100;
+      const c = FA_COLORS[fa];
+      const isCarry = carries.some(x => x.fa === fa);
+      return `
+        <div class="flex items-center gap-2">
+          <span class="focus-badge ${c.bg} ${c.text} shrink-0">${fa}</span>
+          <div class="flex-1">
+            <div class="flex justify-between text-[10px] text-slate-500 mb-0.5">
+              <span>${faName(fa)}${isCarry ? ' ⚠' : ''}</span>
+              <span>${got}/${need}h</span>
+            </div>
+            <div class="h-1.5 rounded-full bg-slate-100 overflow-hidden">
+              <div class="progress-fill h-full rounded-full ${pctFa >= 100 ? 'bg-green-500' : c.bar}"
+                   style="width:${pctFa}%"></div>
+            </div>
+          </div>
+        </div>`;
+    }).join('');
+
+    return `
+      <div class="bg-white rounded-xl shadow-sm border border-slate-100 p-5 card-hover cursor-pointer"
+           onclick="openDetail('${user.id}')">
+        <div class="flex items-start justify-between mb-3">
+          <div class="min-w-0">
+            <h3 class="font-semibold text-slate-800 truncate">${escHtml(user.name)}</h3>
+            <div class="flex items-center gap-2 mt-0.5 flex-wrap">
+              <span class="text-xs text-slate-400">seit ${formatDate(join)}</span>
+              ${isNew ? '<span class="text-[10px] bg-blue-100 text-blue-600 px-1.5 py-0.5 rounded-full font-medium">anteilig</span>' : ''}
+              ${carries.length > 0 ? '<span class="text-[10px] bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded-full font-medium">Übertrag ×' + carries.length + '</span>' : ''}
+            </div>
+          </div>
+          <span class="shrink-0 ml-2 flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full ${pct >= 100 ? 'bg-green-100 text-green-700' : pct > 0 ? 'bg-yellow-100 text-yellow-700' : 'bg-red-100 text-red-600'}">
+            <span class="w-2 h-2 rounded-full inline-block ${statusColor}"></span>
+            ${statusLabel}
+          </span>
+        </div>
+
+        <!-- Total progress -->
+        <div class="mb-3">
+          <div class="flex justify-between text-xs text-slate-500 mb-1">
+            <span>Gesamt</span>
+            <span class="font-medium">${actual.total}h / ${reqTotal}h</span>
+          </div>
+          <div class="h-2 rounded-full bg-slate-100 overflow-hidden">
+            <div class="progress-fill h-full rounded-full ${pct >= 100 ? 'bg-green-500' : 'bg-blue-500'}"
+                 style="width:${pct}%"></div>
+          </div>
+        </div>
+
+        <!-- Focus area bars -->
+        <div class="space-y-2 pt-1 border-t border-slate-50">
+          ${faBars}
+        </div>
+
+        ${user.comment ? `<p class="mt-3 pt-3 border-t border-slate-50 text-xs text-slate-400 truncate">${escHtml(user.comment)}</p>` : ''}
+      </div>`;
+  }).join('');
+
+  document.getElementById('summaryFulfilled').textContent = `${fulfilled} erfüllt`;
+  document.getElementById('summaryProgress').textContent = `${inProgress} in Bearbeitung`;
+  document.getElementById('summaryOpen').textContent = `${open} ausstehend`;
+}
+
+// ─────────────────────────────────────────────
+// USER MODAL
+// ─────────────────────────────────────────────
+function openAddUser() {
+  document.getElementById('addUserId').value = '';
+  document.getElementById('addUserTitle').textContent = 'Nutzer hinzufügen';
+  document.getElementById('addUserName').value = '';
+  document.getElementById('addUserJoin').value = new Date().toISOString().slice(0, 10);
+  document.getElementById('addUserComment').value = '';
+  document.getElementById('modalAddUser').classList.remove('hidden');
+}
+
+function openEditUser(userId) {
+  const user = state.users.find(u => u.id === userId);
+  if (!user) return;
+  document.getElementById('addUserId').value = user.id;
+  document.getElementById('addUserTitle').textContent = 'Nutzer bearbeiten';
+  document.getElementById('addUserName').value = user.name;
+  document.getElementById('addUserJoin').value = user.joinDate;
+  document.getElementById('addUserComment').value = user.comment || '';
+  closeModal('modalDetail');
+  document.getElementById('modalAddUser').classList.remove('hidden');
+}
+
+function saveUser() {
+  const id = document.getElementById('addUserId').value;
+  const name = document.getElementById('addUserName').value.trim();
+  const joinDate = document.getElementById('addUserJoin').value;
+  const comment = document.getElementById('addUserComment').value.trim();
+
+  if (!name) { alert('Bitte Name eingeben.'); return; }
+  if (!joinDate) { alert('Bitte Beitrittsdatum angeben.'); return; }
+
+  if (id) {
+    const user = state.users.find(u => u.id === id);
+    if (user) { user.name = name; user.joinDate = joinDate; user.comment = comment; }
+  } else {
+    state.users.push({ id: uid(), name, joinDate, comment, entries: [] });
+  }
+
+  save();
+  closeModal('modalAddUser');
+  render();
+}
+
+function deleteUser(userId) {
+  if (!confirm('Nutzer und alle Einträge wirklich löschen?')) return;
+  state.users = state.users.filter(u => u.id !== userId);
+  save();
+  closeModal('modalDetail');
+  render();
+}
+
+// ─────────────────────────────────────────────
+// ENTRY MODAL
+// ─────────────────────────────────────────────
+function openAddEntry(userId) {
+  const user = state.users.find(u => u.id === userId);
+  if (!user) return;
+  document.getElementById('addEntryUserId').value = userId;
+  document.getElementById('addEntryId').value = '';
+  document.getElementById('addEntryUserName').textContent = user.name;
+  document.getElementById('addEntryDate').value = new Date().toISOString().slice(0, 10);
+  document.getElementById('addEntryHours').value = '';
+  document.getElementById('addEntryDesc').value = '';
+  document.querySelectorAll('input[name="focusArea"]').forEach(r => r.checked = false);
+  document.getElementById('modalAddEntry').classList.remove('hidden');
+}
+
+function openEditEntry(userId, entryId) {
+  const user = state.users.find(u => u.id === userId);
+  if (!user) return;
+  const entry = user.entries.find(e => e.id === entryId);
+  if (!entry) return;
+  document.getElementById('addEntryUserId').value = userId;
+  document.getElementById('addEntryId').value = entryId;
+  document.getElementById('addEntryUserName').textContent = user.name;
+  document.getElementById('addEntryDate').value = entry.date;
+  document.getElementById('addEntryHours').value = entry.hours;
+  document.getElementById('addEntryDesc').value = entry.description;
+  document.querySelectorAll('input[name="focusArea"]').forEach(r => {
+    r.checked = parseInt(r.value) === entry.focusArea;
+  });
+  document.getElementById('modalAddEntry').classList.remove('hidden');
+}
+
+function saveEntry() {
+  const userId = document.getElementById('addEntryUserId').value;
+  const entryId = document.getElementById('addEntryId').value;
+  const date = document.getElementById('addEntryDate').value;
+  const hours = parseFloat(document.getElementById('addEntryHours').value);
+  const desc = document.getElementById('addEntryDesc').value.trim();
+  const faEl = document.querySelector('input[name="focusArea"]:checked');
+
+  if (!date) { alert('Bitte Datum angeben.'); return; }
+  if (!hours || hours <= 0) { alert('Bitte gültige Stundenzahl eingeben.'); return; }
+  if (!faEl) { alert('Bitte Schwerpunkt auswählen.'); return; }
+  if (!desc) { alert('Bitte Beschreibung eingeben.'); return; }
+
+  const focusArea = parseInt(faEl.value);
+  const user = state.users.find(u => u.id === userId);
+  if (!user) return;
+
+  if (entryId) {
+    const entry = user.entries.find(e => e.id === entryId);
+    if (entry) { entry.date = date; entry.hours = hours; entry.description = desc; entry.focusArea = focusArea; }
+  } else {
+    user.entries.push({ id: uid(), date, hours, focusArea, description: desc });
+  }
+
+  save();
+  closeModal('modalAddEntry');
+  renderDetail(userId, detailPeriodIndex);
+  render();
+}
+
+function deleteEntry(userId, entryId) {
+  if (!confirm('Eintrag löschen?')) return;
+  const user = state.users.find(u => u.id === userId);
+  if (!user) return;
+  user.entries = user.entries.filter(e => e.id !== entryId);
+  save();
+  renderDetail(userId, detailPeriodIndex);
+  render();
+}
+
+// ─────────────────────────────────────────────
+// DETAIL MODAL
+// ─────────────────────────────────────────────
+function openDetail(userId) {
+  detailUserId = userId;
+  detailPeriodIndex = currentPeriodIndex();
+  renderDetail(userId, detailPeriodIndex);
+  document.getElementById('modalDetail').classList.remove('hidden');
+}
+
+function renderDetail(userId, periodIndex) {
+  const user = state.users.find(u => u.id === userId);
+  if (!user) return;
+  detailUserId = userId;
+  detailPeriodIndex = periodIndex;
+
+  const pi = currentPeriodIndex();
+  document.getElementById('detailName').textContent = user.name;
+  document.getElementById('detailMeta').textContent =
+    `Beitrittsdatum: ${formatDate(parseDateStr(user.joinDate))}`;
+
+  document.getElementById('detailEditUserBtn').onclick = () => openEditUser(userId);
+  document.getElementById('detailAddEntryBtn').onclick = () => openAddEntry(userId);
+  document.getElementById('detailComment').value = user.comment || '';
+
+  // Period tabs
+  const tabs = document.getElementById('detailPeriodTabs');
+  const maxP = pi;
+  const minP = Math.max(0, maxP - 2);
+  tabs.innerHTML = '';
+  for (let i = minP; i <= maxP; i++) {
+    const s = formatDate(periodStartDate(i));
+    const e = formatDate(periodEndDate(i));
+    const isActive = i === periodIndex;
+    const btn = document.createElement('button');
+    btn.className = `text-xs px-2.5 py-1 rounded-md border transition ${isActive ? 'bg-blue-600 text-white border-blue-600' : 'border-slate-200 text-slate-500 hover:bg-slate-50'}`;
+    btn.textContent = `${periodStartDate(i).getFullYear()}–${periodEndDate(i).getFullYear()}`;
+    const idx = i;
+    btn.onclick = () => renderDetail(userId, idx);
+    tabs.appendChild(btn);
+  }
+
+  // Stats
+  const actual = hoursPerFocusArea(user, periodIndex);
+  const req = requiredFocusHours(user, periodIndex);
+  const reqTotal = requiredTotalHours(user, periodIndex);
+  const pct = reqTotal > 0 ? Math.min(100, (actual.total / reqTotal) * 100) : 100;
+  const isPast = periodIndex < pi;
+
+  const stats = document.getElementById('detailStats');
+  stats.innerHTML = `
+    <div class="col-span-2 bg-slate-50 rounded-xl p-3">
+      <div class="flex justify-between text-sm mb-2">
+        <span class="font-medium">Gesamtstunden</span>
+        <span class="font-bold ${pct >= 100 ? 'text-green-600' : 'text-slate-700'}">${actual.total}h / ${reqTotal}h</span>
+      </div>
+      <div class="h-3 rounded-full bg-slate-200 overflow-hidden">
+        <div class="progress-fill h-full rounded-full ${pct >= 100 ? 'bg-green-500' : 'bg-blue-500'}" style="width:${pct}%"></div>
+      </div>
+      <div class="text-xs text-slate-400 mt-1">${Math.round(pct)}% erfüllt${reqTotal < 35 ? ' (anteilig)' : ''}</div>
+    </div>
+    ${[1,2,3,4].map(fa => {
+      const got = actual[fa];
+      const need = req[fa];
+      const p = need > 0 ? Math.min(100, (got / need) * 100) : 100;
+      const c = FA_COLORS[fa];
+      const isCarry = req[fa] === 10 && periodIndex > 0;
+      return `
+        <div class="${c.bg} rounded-xl p-3 border ${c.border}">
+          <div class="flex items-center gap-1.5 mb-1.5">
+            <span class="focus-badge bg-white ${c.text}">${fa}</span>
+            <span class="text-xs font-medium ${c.text} truncate">${faName(fa)}</span>
+            ${isCarry ? '<span class="ml-auto text-[9px] bg-amber-200 text-amber-800 px-1.5 py-0.5 rounded-full shrink-0">Übertrag</span>' : ''}
+          </div>
+          <div class="flex justify-between text-xs ${c.text} mb-1">
+            <span>${got}h</span><span>${need}h nötig</span>
+          </div>
+          <div class="h-2 rounded-full bg-white/60 overflow-hidden">
+            <div class="progress-fill h-full rounded-full ${p >= 100 ? 'bg-green-500' : c.bar}" style="width:${p}%"></div>
+          </div>
+        </div>`;
+    }).join('')}
+  `;
+
+  // Carry-over
+  const carries = carryOverFocusAreas(user, periodIndex);
+  const carryDiv = document.getElementById('detailCarryOver');
+  if (carries.length > 0 && !isPast) {
+    carryDiv.classList.remove('hidden');
+    carryDiv.innerHTML = `<strong>⚠ Übertrag aus dem letzten Zeitraum:</strong> Für ${carries.map(c => `${faName(c.fa)} (hatte ${c.was}h, benötigt 10h)`).join(', ')} gelten erhöhte Anforderungen.`;
+  } else {
+    carryDiv.classList.add('hidden');
+  }
+
+  // Entries
+  const pStart = periodStartDate(periodIndex);
+  const pEnd = periodEndDate(periodIndex);
+  const entries = user.entries
+    .filter(e => { const d = parseDateStr(e.date); return d >= pStart && d <= pEnd; })
+    .sort((a, b) => b.date.localeCompare(a.date));
+
+  const entryContainer = document.getElementById('detailEntries');
+  if (entries.length === 0) {
+    entryContainer.innerHTML = '<p class="text-sm text-slate-400 text-center py-4">Noch keine Einträge für diesen Zeitraum.</p>';
+  } else {
+    entryContainer.innerHTML = entries.map(e => {
+      const c = FA_COLORS[e.focusArea] || {};
+      return `
+        <div class="flex items-center gap-3 bg-slate-50 rounded-lg px-3 py-2.5 group">
+          <span class="focus-badge ${c.bg || 'bg-slate-100'} ${c.text || 'text-slate-600'} shrink-0">${e.focusArea}</span>
+          <div class="flex-1 min-w-0">
+            <div class="text-sm truncate">${escHtml(e.description)}</div>
+            <div class="text-xs text-slate-400">${formatDate(parseDateStr(e.date))}</div>
+          </div>
+          <span class="text-sm font-bold text-slate-700 shrink-0">${e.hours}h</span>
+          <div class="hidden group-hover:flex gap-1 shrink-0">
+            <button onclick="openEditEntry('${userId}','${e.id}')"
+              class="text-slate-400 hover:text-blue-600 text-xs px-1.5 py-1 rounded transition">✏</button>
+            <button onclick="deleteEntry('${userId}','${e.id}')"
+              class="text-slate-400 hover:text-red-600 text-xs px-1.5 py-1 rounded transition">✕</button>
+          </div>
+        </div>`;
+    }).join('');
+  }
+}
+
+function updateComment() {
+  if (!detailUserId) return;
+  const user = state.users.find(u => u.id === detailUserId);
+  if (!user) return;
+  user.comment = document.getElementById('detailComment').value;
+  save();
+  render();
+}
+
+// ─────────────────────────────────────────────
+// SETTINGS MODAL
+// ─────────────────────────────────────────────
+function openSettings() {
+  document.getElementById('settingsPeriodStart').value = state.settings.periodStart;
+  const names = state.settings.focusAreaNames;
+  for (let i = 1; i <= 4; i++) {
+    document.getElementById(`settingsFa${i}`).value = names[i - 1] || '';
+  }
+  document.getElementById('modalSettings').classList.remove('hidden');
+}
+
+function saveSettings() {
+  const ps = document.getElementById('settingsPeriodStart').value;
+  if (!ps) { alert('Bitte Startdatum angeben.'); return; }
+  state.settings.periodStart = ps;
+  for (let i = 1; i <= 4; i++) {
+    const v = document.getElementById(`settingsFa${i}`).value.trim();
+    state.settings.focusAreaNames[i - 1] = v || `Schwerpunkt ${i}`;
+  }
+  save();
+  closeModal('modalSettings');
+  render();
+}
+
+// ─────────────────────────────────────────────
+// EXPORT
+// ─────────────────────────────────────────────
+function exportData() {
+  const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'weiterbildungsstunden.json';
+  a.click();
+}
+
+// ─────────────────────────────────────────────
+// UTILITIES
+// ─────────────────────────────────────────────
+function closeModal(id) {
+  document.getElementById(id).classList.add('hidden');
+}
+
+function escHtml(str) {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+// Close modals on backdrop click
+document.querySelectorAll('.modal-backdrop').forEach(m => {
+  m.addEventListener('click', e => {
+    if (e.target === m) m.classList.add('hidden');
+  });
+});
+
+// ─────────────────────────────────────────────
+// DEMO DATA (first run only)
+// ─────────────────────────────────────────────
+function seedDemoData() {
+  if (state.users.length > 0) return;
+  state.users = [
+    {
+      id: uid(),
+      name: 'Anna Muster',
+      joinDate: '2024-01-01',
+      comment: 'Teamleiterin – bitte besonders auf Schwerpunkt 3 achten.',
+      entries: [
+        { id: uid(), date: '2024-03-12', hours: 8, focusArea: 1, description: 'Jahrestagung Fachverband' },
+        { id: uid(), date: '2024-06-20', hours: 4, focusArea: 2, description: 'Online-Seminar Datenschutz' },
+        { id: uid(), date: '2024-09-05', hours: 6, focusArea: 3, description: 'Workshop Kommunikation' },
+        { id: uid(), date: '2025-02-18', hours: 5, focusArea: 4, description: 'Inhouse-Schulung Führung' },
+        { id: uid(), date: '2025-10-10', hours: 3, focusArea: 1, description: 'Webinar Projektmanagement' },
+        { id: uid(), date: '2026-02-14', hours: 4, focusArea: 2, description: 'Fachseminar 2026' },
+        { id: uid(), date: '2026-04-22', hours: 6, focusArea: 1, description: 'Konferenz Digitalisierung' },
+      ]
+    },
+    {
+      id: uid(),
+      name: 'Ben Schmidt',
+      joinDate: '2024-04-01',
+      comment: '',
+      entries: [
+        { id: uid(), date: '2024-05-10', hours: 3, focusArea: 2, description: 'Seminar Arbeitsrecht' },
+        { id: uid(), date: '2024-11-08', hours: 2, focusArea: 3, description: 'Workshop Präsentation' },
+        { id: uid(), date: '2025-07-15', hours: 5, focusArea: 1, description: 'Fachtagung IT-Sicherheit' },
+        { id: uid(), date: '2026-01-20', hours: 3, focusArea: 4, description: 'Online-Kurs Excel Advanced' },
+      ]
+    },
+    {
+      id: uid(),
+      name: 'Clara Neu',
+      joinDate: '2026-03-01',
+      comment: 'Neuzugang – anteilige Stunden beachten.',
+      entries: [
+        { id: uid(), date: '2026-05-10', hours: 5, focusArea: 1, description: 'Einführungsseminar' },
+      ]
+    }
+  ];
+  save();
+}
+
+// ─────────────────────────────────────────────
+// INIT
+// ─────────────────────────────────────────────
+load();
+seedDemoData();
+render();
+</script>
+</body>
+</html>
