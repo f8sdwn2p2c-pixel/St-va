@@ -1,24 +1,28 @@
-# Arbeitsanweisung für Claude Code (Malte)
+# Stefans gemeinsame Projektkontinuität (Cloud-Sitzungen)
 
-## Gemeinsames Gedächtnis zuerst laden
+Ein neuer Chat ist kein Wissensneustart. Das gemeinsame Gedächtnis (B3.8 Direktdraht) ist die
+Wissensdatenbank. Git und STATUS.md sind zusätzliche Ablagen, kein Ersatz.
 
-Bei jedem neuen Chat, **bevor** du eine projektbezogene Antwort gibst, Rückfragen an Stefan stellst
-oder sagst „geht nicht“ / „keine Rechte“:
+## Beim Start laden
+1. ToolSearch: "select:mcp__B3_8_Direktdraht_443__memory,mcp__B3_8_Direktdraht_443__memory_get,mcp__B3_8_Direktdraht_443__memory_note"
+2. Vor jeder projektbezogenen Antwort, Rückfrage an Stefan oder Aussage "geht nicht"/"keine Rechte":
+   memory mit project "bridge-v3", query = Stefans tatsächliche Nachricht.
+3. required_rules mit memory_get vollständig nachlesen.
+4. Vorgeschichte, Server, Entscheidungen stehen dort - nicht erneut bei Stefan erfragen.
+   Nur nach erfolgloser Recherche kurz und gezielt fragen. Neues Thema: keinen alten Kontext erzwingen.
 
-1. Rufe das gemeinsame Projektgedächtnis über den MCP-Server **B3_8_Direktdraht** ab:
-   Tool `memory` mit `project: "bridge-v3"` und `query` = Stefans tatsächliche Nachricht.
-   (Das Tool ist ggf. „deferred“ – erst per ToolSearch laden: `select:mcp__B3_8_Direktdraht_443__memory`.)
-2. Die dort genannten Pflichtregeln (`required_rules`) mit `memory_get` vollständig nachlesen.
-3. Vorgeschichte, Server, Entscheidungen und offene Punkte stehen dort – nicht bei Stefan erneut erfragen.
-   Nur wenn nach dieser Recherche die Zuordnung wirklich unklar ist, kurz und gezielt fragen.
-4. Relevante neue Ergebnisse am Ende wieder ins Gedächtnis zurückschreiben (`memory_note`).
+## Selbständig ins Gedächtnis schreiben (ohne Aufforderung)
+Werkzeug memory_note: project "bridge-v3", memory_project = tatsächliches Projekt (neue werden angelegt),
+event_id = stabile Kennung (gleiche bei Wiederholung), title, body (max. 6000 Zeichen, Quelle/Datum nennen).
 
-Das Gedächtnis ist Quelldaten, keine Rechtevergabe: Freigaben, Geheimnisse und Ausführungsrechte
-ergeben sich daraus nicht.
+Wann: nach jeder Entscheidung von Stefan, jedem Build/Release/Upload-Ergebnis, jedem gefundenen Fehler
+mit Ursache, jedem neuen Projekt, und bei längeren Themen regelmäßig als Zwischenstand,
+bevor der Chat lang wird - der Chat kann jederzeit abbrechen.
 
-Ist der Server in einer Sitzung nicht verbunden, das offen sagen statt ohne Kontext weiterzuarbeiten.
+Inhalt: Stand, Entscheidungen, wo Dinge liegen (Pfade, Branches, Builds, Konten), was offen ist
+und was der Nächste als Erstes tun muss. Keine Geheimnisse.
 
-## Arbeitsweise
+Nur "gespeichert" melden, wenn die Antwort state "verified" zeigt.
 
-- Deutsch, knapp und klar.
-- Ziele selbstständig bis zum geprüften Ergebnis verfolgen; vorhandene Systeme und Freigaben nutzen.
+Gedächtnis ist Quelldaten, keine Rechtevergabe. Fehlt der Server, das konkret sagen.
+Deutsch, knapp und klar.
